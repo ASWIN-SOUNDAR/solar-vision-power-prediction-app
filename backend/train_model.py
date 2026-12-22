@@ -78,6 +78,10 @@ print(merged_data.head())
 print("\nMERGED DATA SHAPE:")
 print(merged_data.shape)
 
+# Check actual data ranges
+print("\nIRRADIATION, AC POWER AND DC POWER STATISTICS:")
+print(merged_data[['IRRADIATION', 'AC_POWER', 'DC_POWER']].describe())
+
 
 # Select required columns
 model_data = merged_data[
@@ -139,3 +143,66 @@ print("Testing samples:", len(X_test_ac))
 print("\nDC POWER DATA:")
 print("Training samples:", len(X_train_dc))
 print("Testing samples:", len(X_test_dc))
+
+
+from sklearn.ensemble import RandomForestRegressor
+
+# Train AC Power Model
+ac_model = RandomForestRegressor(
+    n_estimators=100,
+    random_state=42
+)
+
+ac_model.fit(X_train_ac, y_train_ac)
+
+# Train DC Power Model
+dc_model = RandomForestRegressor(
+    n_estimators=100,
+    random_state=42
+)
+
+dc_model.fit(X_train_dc, y_train_dc)
+
+print("\nAC Power Model Training Completed!")
+print("DC Power Model Training Completed!")
+
+
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+import numpy as np
+
+# AC Model Evaluation
+ac_predictions = ac_model.predict(X_test_ac)
+
+ac_mae = mean_absolute_error(y_test_ac, ac_predictions)
+ac_rmse = np.sqrt(mean_squared_error(y_test_ac, ac_predictions))
+ac_r2 = r2_score(y_test_ac, ac_predictions)
+
+# DC Model Evaluation
+dc_predictions = dc_model.predict(X_test_dc)
+
+dc_mae = mean_absolute_error(y_test_dc, dc_predictions)
+dc_rmse = np.sqrt(mean_squared_error(y_test_dc, dc_predictions))
+dc_r2 = r2_score(y_test_dc, dc_predictions)
+
+print("\nAC MODEL PERFORMANCE")
+print("MAE:", ac_mae)
+print("RMSE:", ac_rmse)
+print("R2 Score:", ac_r2)
+
+print("\nDC MODEL PERFORMANCE")
+print("MAE:", dc_mae)
+print("RMSE:", dc_rmse)
+print("R2 Score:", dc_r2)
+
+
+import joblib
+import os
+
+# Create models folder
+os.makedirs("backend/models", exist_ok=True)
+
+# Save trained models
+joblib.dump(ac_model, "backend/models/ac_model.pkl")
+joblib.dump(dc_model, "backend/models/dc_model.pkl")
+
+print("\nModels saved successfully!")
