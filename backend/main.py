@@ -66,3 +66,14 @@ def predict_power(data: PredictionInput):
         "prediction_type": data.prediction_type,
         "predicted_power": round(float(prediction), 2)
     }
+
+import pandas as pd
+from pathlib import Path
+
+@app.get("/daily-summary")
+def get_daily_summary():
+    file_path = Path(__file__).parent / "daily_summary.json"
+
+    daily_data = pd.read_json(file_path)
+
+    return daily_data.to_dict(orient="records")

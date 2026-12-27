@@ -78,6 +78,33 @@ print(merged_data.head())
 print("\nMERGED DATA SHAPE:")
 print(merged_data.shape)
 
+
+# Daily average AC and DC power
+merged_data['DATE_TIME'] = pd.to_datetime(merged_data['DATE_TIME'])
+
+daily_data = merged_data.copy()
+daily_data['DATE'] = daily_data['DATE_TIME'].dt.date
+
+daily_summary = daily_data.groupby('DATE').agg({
+    'AC_POWER': 'mean',
+    'DC_POWER': 'mean'
+}).reset_index()
+
+print("\nDAILY POWER GENERATION:")
+print(daily_summary.head(7))
+
+import json
+
+daily_summary['DATE'] = daily_summary['DATE'].astype(str)
+
+daily_summary.to_json(
+    'backend/daily_summary.json',
+    orient='records',
+    indent=4
+)
+
+print("Daily summary saved successfully!")
+
 # Check actual data ranges
 print("\nIRRADIATION, AC POWER AND DC POWER STATISTICS:")
 print(merged_data[['IRRADIATION', 'AC_POWER', 'DC_POWER']].describe())

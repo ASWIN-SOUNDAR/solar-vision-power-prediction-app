@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart,
   Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -60,9 +60,15 @@ function MetricCard({ title, value, unit, change, icon: Icon, tone = 'green' }: 
   </article>
 }
 
-function TrendChart({ detailed = false }: { detailed?: boolean }) {
+function TrendChart({
+  detailed = false,
+  data = [],
+}: {
+  detailed?: boolean;
+  data?: { DATE: string; AC_POWER: number; DC_POWER: number }[];
+}) {
   return <ResponsiveContainer width="100%" height="100%">
-    <AreaChart data={trendData} margin={{ top: 8, right: 4, left: -20, bottom: 0 }}>
+    <AreaChart data={data.map((item) => ({ day: item.DATE.slice(5), ac: item.AC_POWER / 1000, dc: item.DC_POWER / 1000 }))} margin={{ top: 8, right: 4, left: -20, bottom: 0 }}>
       <defs>
         <linearGradient id="acFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#74e0a0" stopOpacity={0.24} /><stop offset="100%" stopColor="#74e0a0" stopOpacity={0} /></linearGradient>
         <linearGradient id="dcFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#72b9bc" stopOpacity={0.14} /><stop offset="100%" stopColor="#72b9bc" stopOpacity={0} /></linearGradient>
@@ -71,8 +77,8 @@ function TrendChart({ detailed = false }: { detailed?: boolean }) {
       <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: '#84949a', fontSize: 11 }} dy={8} />
       <YAxis axisLine={false} tickLine={false} tick={{ fill: '#84949a', fontSize: 10 }} tickFormatter={(v) => `${v}k`} />
       <Tooltip contentStyle={tooltipStyle} formatter={(value, name) => [`${value} kW`, name === 'ac' ? 'AC output' : 'DC output']} />
-      {detailed && <Area type="monotone" dataKey="dc" stroke="#70babe" strokeWidth={2} fill="url(#dcFill)" />}
-      <Area type="monotone" dataKey="ac" stroke="#75dfa0" strokeWidth={2.5} fill="url(#acFill)" />
+      {detailed && <Area type="monotone" dataKey="DC_POWER" stroke="#70babe" strokeWidth={2} fill="url(#dcFill)" />}
+      <Area type="monotone" dataKey="AC_POWER" stroke="#75dfa0" strokeWidth={2.5} fill="url(#acFill)" />
     </AreaChart>
   </ResponsiveContainer>
 }
@@ -105,8 +111,17 @@ export default function SolarVisionApp() {
   const [query, setQuery] = useState('')
   const [sortNewest, setSortNewest] = useState(true)
   const [range, setRange] = useState('7 days')
+  const [dailyData, setDailyData] = useState<{ DATE: string; AC_POWER: number; DC_POWER: number }[]>([])
   const history = useMemo(() => result ? [result].filter((row) => `${row.type} ${row.createdAt} ${row.power}`.toLowerCase().includes(query.toLowerCase())) : [], [result, query])
-
+  useEffect(() => {
+  fetch('http://127.0.0.1:8000/daily-summary')
+    .then((response) => {
+      if (!response.ok) throw new Error('Failed to fetch daily data')
+      return response.json()
+    })
+    .then((data) => { console.log('Daily API data:', data); setDailyData(data) })
+    .catch((error) => console.error(error))
+}, [])
   async function predict() {
     const irradiance = Number(inputs.irradiance), ambient = Number(inputs.ambient), module = Number(inputs.module)
     if (!inputs.irradiance || !inputs.ambient || !inputs.module || irradiance < 0 || irradiance > 1400 || ambient < -50 || ambient > 80 || module < -50 || module > 110) {
@@ -147,9 +162,8 @@ export default function SolarVisionApp() {
       <div className="page-wrap">
         {active === 'Overview' && <>
           <SectionHeading eyebrow="MONDAY, OCTOBER 21, 2024" title="Good morning, Jordan" description="Here&apos;s what&apos;s happening across your solar network today." action={<button className="primary-button" onClick={() => setActive('Power Prediction')}><Plus size={16} /> New prediction</button>} />
-          <div className="metrics-grid"><MetricCard title="Total predictions" value="1,284" change="12.8%" icon={Activity} /><MetricCard title="Avg. AC power" value="6,704.83" unit="kW" icon={Zap} tone="blue" />
-<MetricCard title="Avg. DC power" value="68,560.02" unit="kW" icon={Gauge} tone="gold" /><MetricCard title="Solar irradiance" value="0.23" unit="Dataset scale" icon={Sun} /></div>
-          <div className="chart-grid overview-charts"><section className="panel chart-panel"><div className="panel-heading"><div><h2>Power generation</h2><p>AC and DC output over the last 7 days</p></div><button className="select-button" onClick={() => setRange(range === '7 days' ? '30 days' : '7 days')}>{range}<ChevronDown size={14} /></button></div><div className="chart-legend"><span><i className="legend-dot ac-dot" /> AC power</span><span><i className="legend-dot dc-dot" /> DC power</span></div><div className="trend-chart"><TrendChart detailed /></div></section>
+          <div className="metrics-grid"><MetricCard title="Total predictions" value="1,284" change="12.8%" icon={Activity} /><MetricCard title="Avg. AC power" value="6,704.83" unit="kW" icon={Zap} tone="blue" /><MetricCard title="Avg. DC power" value="68,560.02" unit="kW" icon={Gauge} tone="gold" /><MetricCard title="Solar irradiance" value="0.23" unit="Dataset scale" icon={Sun} /></div>
+          <div className="chart-grid overview-charts"><section className="panel chart-panel"><div className="panel-heading"><div><h2>Power generation</h2><p>AC and DC output over the last 7 days</p></div><button className="select-button" onClick={() => setRange(range === '7 days' ? '30 days' : '7 days')}>{range}<ChevronDown size={14} /></button></div><div className="chart-legend"><span><i className="legend-dot ac-dot" /> AC power</span><span><i className="legend-dot dc-dot" /> DC power</span></div><div className="trend-chart"><TrendChart detailed data={dailyData} /></div></section>
             <section className="panel activity-panel"><div className="panel-heading"><div><h2>Recent activity</h2><p>Latest model predictions</p></div><button className="text-button" onClick={() => setActive('Prediction History')}>View all <ChevronRight size={14} /></button></div><div className="activity-list">{demoActivity.map((row) => <div className="activity-row" key={`${row.label}-${row.time}`}><div className="activity-icon"><row.icon size={15} /></div><div className="activity-info"><b>{row.label}</b><span>{row.type} power prediction · {row.time}</span></div><strong>{row.power}</strong></div>)}</div><div className="demo-note"><span className="note-dot" /> Sample activity · Demo data</div></section></div>
           <section className="panel insight-banner"><div className="insight-icon"><Sparkles size={19} /></div><div><b>Solar conditions are favorable</b><p>Irradiance is 4.1% above your weekly average. Your network is operating efficiently.</p></div><button onClick={() => setActive('Analytics Dashboard')}>Explore analytics <ChevronRight size={15} /></button></section>
         </>}
@@ -164,8 +178,8 @@ export default function SolarVisionApp() {
         </>}
         {active === 'Analytics Dashboard' && <>
           <SectionHeading eyebrow="PERFORMANCE INTELLIGENCE" title="Analytics dashboard" description="Explore generation patterns across your solar network." action={<label className="range-select"><SlidersHorizontal size={14} /><select value={range} onChange={(e) => setRange(e.target.value)}><option>7 days</option><option>30 days</option><option>90 days</option></select><ChevronDown size={13} /></label>} />
-          <div className="analytics-stats"><MetricCard title="Energy generated" value="2,847" unit="kWh" change="10.2%" icon={Zap} /><MetricCard title="Avg. irradiance" value="768" unit="W/m²" change="4.1%" icon={Sun} tone="gold" /><MetricCard title="Module temperature" value="38.4" unit="°C" change="2.3%" icon={Thermometer} tone="blue" /></div>
-          <div className="chart-grid analytics-charts"><section className="panel chart-panel wide-chart"><div className="panel-heading"><div><h2>Daily power generation</h2><p>AC and DC output · demo dataset</p></div><div className="chart-legend"><span><i className="legend-dot ac-dot" /> AC</span><span><i className="legend-dot dc-dot" /> DC</span></div></div><div className="trend-chart tall"><TrendChart detailed /></div></section><section className="panel chart-panel"><div className="panel-heading"><div><h2>Irradiance vs output</h2><p>Generation by time of day</p></div></div><div className="trend-chart tall"><IrradianceChart /></div><div className="chart-footnote"><i className="legend-dot gold-dot" /> Irradiance <i className="legend-dot ac-dot" /> Power index</div></section></div>
+          <div className="analytics-stats"><MetricCard title="Energy generated" value="2,847" unit="kWh" change="10.2%" icon={Zap} /><MetricCard title="Avg. irradiance" value="0.23" unit="Dataset scale" icon={Sun} tone="gold" /><MetricCard title="Module temperature" value="38.4" unit="°C" change="2.3%" icon={Thermometer} tone="blue" /></div>
+          <div className="chart-grid analytics-charts"><section className="panel chart-panel wide-chart"><div className="panel-heading"><div><h2>Daily power generation</h2><p>AC and DC output · demo dataset</p></div><div className="chart-legend"><span><i className="legend-dot ac-dot" /> AC</span><span><i className="legend-dot dc-dot" /> DC</span></div></div><div className="trend-chart tall"><TrendChart detailed data={dailyData} /></div></section><section className="panel chart-panel"><div className="panel-heading"><div><h2>Irradiance vs output</h2><p>Generation by time of day</p></div></div><div className="trend-chart tall"><IrradianceChart /></div><div className="chart-footnote"><i className="legend-dot gold-dot" /> Irradiance <i className="legend-dot ac-dot" /> Power index</div></section></div>
           <div className="chart-grid lower-charts"><section className="panel chart-panel"><div className="panel-heading"><div><h2>Temperature impact</h2><p>Output trend by module temperature</p></div></div><div className="temperature-bars">{[{ t: '20°', v: 47 }, { t: '25°', v: 61 }, { t: '30°', v: 72 }, { t: '35°', v: 68 }, { t: '40°', v: 54 }, { t: '45°', v: 39 }].map((x) => <div key={x.t}><span className="bar-value">{x.v}</span><div className="temp-bar" style={{ height: `${x.v}%` }} /><small>{x.t}</small></div>)}</div></section><section className="panel chart-panel distribution"><div className="panel-heading"><div><h2>Prediction distribution</h2><p>By output type · demo dataset</p></div></div><div className="distribution-body"><div className="donut"><div className="donut-inner"><b>1,284</b><span>Total</span></div></div><div className="distribution-legend"><div><i className="legend-dot ac-dot" /><span>AC predictions</span><b>62%</b></div><div><i className="legend-dot dc-dot" /><span>DC predictions</span><b>38%</b></div></div></div></section></div><p className="demo-disclaimer"><i /> Charts use illustrative sample data for demonstration and do not represent live model predictions.</p>
         </>}
         {active === 'Prediction History' && <>
