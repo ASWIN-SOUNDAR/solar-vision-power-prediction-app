@@ -1,15 +1,19 @@
+
 from fastapi import FastAPI
-from pydantic import BaseModel
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+from typing import Literal
+from pathlib import Path
 import joblib
 import numpy as np
-from fastapi.middleware.cors import CORSMiddleware
+import pandas as pd
+import json
+from datetime import datetime
 
-# Create FastAPI application
-app = FastAPI(
-    title="SolarVision API",
-    description="Solar Power Generation Prediction System",
-    version="1.0"
-)
+BASE_DIR = Path(__file__).resolve().parent
+
+app = FastAPI(title="SolarVision API", description="Solar Power Generation Prediction System", version="1.0")
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000"],
@@ -18,62 +22,68 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Load trained models
-ac_model = joblib.load("backend/models/ac_model.pkl")
-dc_model = joblib.load("backend/models/dc_model.pkl")
+ac_model = joblib.load(BASE_DIR / "models" / "ac_model.pkl")
+dc_model = joblib.load(BASE_DIR / "models" / "dc_model.pkl")
 
-
-# Input data structure
-class SolarInput(BaseModel):
-    irradiation: float
-    ambient_temperature: float
-    module_temperature: float
-
+class PredictionInput(BaseModel):
+    irradiation: float = Field(ge=0, le=1.3)
+    ambient_temperature: float = Field(ge=-50, le=80)
+    module_temperature: float = Field(ge=-50, le=110)
+    prediction_type: Literal["AC", "DC"]
 
 @app.get("/")
 def home():
     return {"message": "SolarVision API is running!"}
 
-
-
-from typing import Literal
-
-# Prediction API
-class PredictionInput(BaseModel):
-    irradiation: float
-    ambient_temperature: float
-    module_temperature: float
-    prediction_type: Literal["AC", "DC"]
-
-
 @app.post("/predict")
 def predict_power(data: PredictionInput):
+    input_data = np.array([[data.irradiation, data.ambient_temperature, data.module_temperature]])
+    model = ac_model if data.prediction_type == "AC" else dc_model
+    prediction = round(float(model.predict(input_data)[0]), 2)
 
-    # Prepare input features
-    input_data = np.array([[
-        data.irradiation,
-        data.ambient_temperature,
-        data.module_temperature
-    ]])
+    history_file = BASE_DIR / "prediction_history.json"
+    history = json.loads(history_file.read_text()) if history_file.exists() else []
 
-    # Select model
-    if data.prediction_type == "AC":
-        prediction = ac_model.predict(input_data)[0]
-    else:
-        prediction = dc_model.predict(input_data)[0]
-
-    return {
+    record = {
+        "timestamp": datetime.now().isoformat(),
         "prediction_type": data.prediction_type,
-        "predicted_power": round(float(prediction), 2)
+        "irradiation": data.irradiation,
+        "ambient_temperature": data.ambient_temperature,
+        "module_temperature": data.module_temperature,
+        "predicted_power": prediction
     }
 
-import pandas as pd
-from pathlib import Path
+    history.append(record)
+    history_file.write_text(json.dumps(history, indent=4))
+
+    return record
+
+def read_json(filename):
+    file_path = BASE_DIR / filename
+    if not file_path.exists():
+        return []
+    return json.loads(file_path.read_text())
 
 @app.get("/daily-summary")
 def get_daily_summary():
-    file_path = Path(__file__).parent / "daily_summary.json"
+    return read_json("daily_summary.json")
 
-    daily_data = pd.read_json(file_path)
+@app.get("/hourly-summary")
+def get_hourly_summary():
+    return read_json("hourly_summary.json")
 
-    return daily_data.to_dict(orient="records")
+@app.get("/temperature-summary")
+def get_temperature_summary():
+    return read_json("temperature_summary.json")
+
+@app.get("/dataset-summary")
+def get_dataset_summary():
+    return read_json("dataset_summary.json")
+
+@app.get("/model-metrics")
+def get_model_metrics():
+    return read_json("model_metrics.json")
+
+@app.get("/prediction-history")
+def get_prediction_history():
+    return read_json("prediction_history.json")

@@ -1,0 +1,10 @@
+[
+    {
+        "timestamp": "2026-12-27T21:24:00.799679",
+        "prediction_type": "AC",
+        "irradiation": 0.8,
+        "ambient_temperature": 30.0,
+        "module_temperature": 45.0,
+        "predicted_power": 22887.48
+    }
+]
